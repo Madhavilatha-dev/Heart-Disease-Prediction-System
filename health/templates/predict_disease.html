@@ -1,0 +1,35 @@
+{% extends 'index.html' %}
+{% load static %}
+{% block body %}
+
+	<section class="logins py-5">
+		<div class="container py-xl-5 py-lg-3">
+			<div class="title-section mb-md-5 mb-4">
+				<h6 class="w3ls-title-sub" style="color:red"></h6><br><br><center>
+				<h3 class="w3ls-title text-uppercase text-dark font-weight-bold">Heart Prediction Output</h3></center>
+			</div><hr/>
+			<div class="login px-sm-12" style="width:100%">
+
+                <h1 align='center' style='color:#414141'>Prediction output</h1><hr><center><p><b>Accuracy (%) is :</b> {{ accuracy }}  </p><p><b>Result:</b>
+                {% if pred == "0" %}
+                <span style='color:green'><strong>You are healthy.</strong></span>
+                {% else %}
+                <span style='color:red'><strong>Based on the assessment, there is a potential risk for heart disease. 
+                <br>Contact your physician to arrange confirmatory testing and personalized advice.</strong></span>
+                {% endif %}
+
+            </p></center>
+
+			 </div>
+                <br>
+                <br>
+                <br>
+                <br>
+                <br>
+                <br>
+             </div>
+           
+		</div> 
+	</section>
+
+{% endblock %}
