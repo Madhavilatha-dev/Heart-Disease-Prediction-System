@@ -105,7 +105,6 @@ def Signup_User(request):
         d = request.POST['dob']
         con = request.POST['contact']
         add = request.POST['add']
-        type = request.POST['type']
         im = request.FILES['image']
         dat = datetime.date.today()
         user = User.objects.create_user(email=e, username=u, password=p, first_name=f,last_name=l)
