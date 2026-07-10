@@ -170,31 +170,153 @@ def prdict_heart_disease(list_data):
         # Surface a helpful HTTP response or raise so the caller can handle it.
         raise
 
+
+def validate_input_list(list_data):
+    """Validate `list_data` before sending it to the model.
+
+    Expects list_data in the feature order saved by the training pipeline:
+    ['age','sex','cp','trestbps','chol','fbs','restecg','thalach','exang','oldpeak','slope','ca','thal']
+
+    Returns (True, cleaned_list) on success or (False, error_message) on failure.
+    """
+    expected_len = 13
+    if not isinstance(list_data, (list, tuple)):
+        return False, "Input must be a list of feature values"
+    if len(list_data) != expected_len:
+        return False, f"Expected {expected_len} features, got {len(list_data)}"
+
+    # Clinical bounds (broader than training-observed) to accept realistic values
+    ranges = {
+        'age': (18.0, 100.0),      # adult patients
+        'sex': (0.0, 1.0),         # 0=male, 1=female
+        'cp': (0.0, 3.0),          # chest pain type (categorical)
+        'trestbps': (60.0, 250.0), # resting blood pressure (mm Hg)
+        'chol': (100.0, 600.0),    # serum cholestrol (mg/dl)
+        'fbs': (0.0, 1.0),         # fasting blood sugar > 120 mg/dl (binary)
+        'restecg': (0.0, 2.0),     # resting ECG results (categorical)
+        'thalach': (40.0, 220.0),  # max heart rate achieved
+        'exang': (0.0, 1.0),       # exercise induced angina (binary)
+        'oldpeak': (0.0, 10.0),    # ST depression
+        'slope': (0.0, 2.0),       # slope of peak exercise ST segment
+        'ca': (0.0, 4.0),          # number of major vessels
+        'thal': (0.0, 3.0),        # thalassemia (categorical)
+    }
+
+    feature_names = ['age','sex','cp','trestbps','chol','fbs','restecg','thalach','exang','oldpeak','slope','ca','thal']
+    cleaned = []
+    for i, val in enumerate(list_data):
+        name = feature_names[i]
+        try:
+            # allow numeric strings, cast to float
+            v = float(val)
+        except Exception:
+            return False, f"Feature '{name}' must be numeric (received '{val}')"
+
+        lo, hi = ranges[name]
+        if v < lo or v > hi:
+            return False, f"Feature '{name}' out of expected range [{lo}, {hi}] (received {v})"
+        # For integer-valued categorical features, cast to int
+        if name in ('sex','cp','fbs','restecg','exang','slope','ca','thal'):
+            cleaned.append(int(v))
+        else:
+            cleaned.append(v)
+
+    return True, cleaned
+
+
+def parse_and_validate_form(post_data):
+    """Parse form `post_data` and validate all fields, returning all errors.
+
+    Returns (is_valid, cleaned_list, errors_list).
+    """
+    feature_names = ['age','sex','cp','trestbps','chol','fbs','restecg','thalach','exang','oldpeak','slope','ca','thal']
+    # Clinical bounds (broader than training-observed) to accept realistic values
+    ranges = {
+        'age': (18.0, 100.0),
+        'sex': (0.0, 1.0),
+        'cp': (0.0, 3.0),
+        'trestbps': (60.0, 250.0),
+        'chol': (100.0, 600.0),
+        'fbs': (0.0, 1.0),
+        'restecg': (0.0, 2.0),
+        'thalach': (40.0, 220.0),
+        'exang': (0.0, 1.0),
+        'oldpeak': (0.0, 10.0),
+        'slope': (0.0, 2.0),
+        'ca': (0.0, 4.0),
+        'thal': (0.0, 3.0),
+    }
+
+    cleaned = []
+    errors = []
+    for name in feature_names:
+        raw = post_data.get(name)
+        if raw is None:
+            errors.append(f"Missing field: {name}")
+            cleaned.append(None)
+            continue
+
+        # special handling for sex: accept 'Male'/'Female' or numeric
+        if name == 'sex':
+            v = raw.strip()
+            if v.lower() in ('male', 'm'):
+                num = 0
+            elif v.lower() in ('female', 'f'):
+                num = 1
+            else:
+                # try numeric
+                try:
+                    num = int(float(v))
+                except Exception:
+                    errors.append("Invalid value for sex; expected Male/Female or 0/1")
+                    cleaned.append(None)
+                    continue
+            lo, hi = ranges['sex']
+            if num < lo or num > hi:
+                errors.append(f"sex out of range [{int(lo)}, {int(hi)}]: received {num}")
+                cleaned.append(None)
+                continue
+            cleaned.append(int(num))
+            continue
+
+        # other fields: numeric expected
+        try:
+            num = float(raw)
+        except Exception:
+            errors.append(f"Field '{name}' must be numeric (received '{raw}')")
+            cleaned.append(None)
+            continue
+
+        lo, hi = ranges[name]
+        if num < lo or num > hi:
+            errors.append(f"Field '{name}' out of expected range [{lo}, {hi}]: received {num}")
+            cleaned.append(None)
+            continue
+
+        # cast categorical-like features to int
+        if name in ('cp','fbs','restecg','exang','slope','ca','thal'):
+            cleaned.append(int(num))
+        else:
+            cleaned.append(float(num))
+
+    is_valid = len([e for e in errors if e]) == 0
+    return is_valid, cleaned, errors
+
 @login_required(login_url="login")
 
 @login_required(login_url="login")
 def add_heartdetail(request):
     if request.method == "POST":
-        # list_data = [57, 0, 1, 130, 236, 0, 0, 174, 0, 0.0, 1, 1, 2]
-        list_data = []
-        value_dict = eval(str(request.POST)[12:-1])
-        count = 0
-        for key, value in value_dict.items():
-            if count == 0:
-                count = 1
-                continue
-            if key == "sex" and (value[0] == "Male" or value[0] == 'male' or value[0] == 'm' or value[0] == 'M'):
-                list_data.append(0)
-                continue
-            elif key == "sex":
-                list_data.append(1)
-                continue
-            list_data.append(value[0])
+        # Parse and validate all form fields; collect all errors
+        is_valid, cleaned_list, errors = parse_and_validate_form(request.POST)
+        if not is_valid:
+            # return errors list to template (do not duplicate via messages)
+            return render(request, 'add_heartdetail.html', {'errors': errors})
 
-        # list_data = [57, 0, 1, 130, 236, 0, 0, 174, 0, 0.0, 1, 1, 2]
-        accuracy, pred = prdict_heart_disease(list_data)
+        # validated list — call prediction
+        accuracy, pred = prdict_heart_disease(cleaned_list)
         patient = Patient.objects.get(user=request.user)
-        Search_Data.objects.create(patient=patient, prediction_accuracy=accuracy, result=pred, values_list=list_data)
+        Search_Data.objects.create(patient=patient, prediction_accuracy=accuracy, result=pred, values_list=cleaned_list)
         rem = int(pred)
         print("Result = ", rem)
         if pred == 0:
